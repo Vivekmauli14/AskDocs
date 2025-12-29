@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  askdocs:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - OLLAMA_URL=http://host.docker.internal:11434/api/generate
+      - OLLAMA_MODEL=llama3:8b
+      - FLASK_ENV=production
+      - DEBUG=False
+      - DATABASE_URL=sqlite:///data/askdocs.db
+      - VECTOR_DB_PATH=/app/data/chroma_db
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+# Optional: Run with PostgreSQL
+#  db:
+#    image: postgres:15
+#    environment:
+#      POSTGRES_DB: askdocs
+#      POSTGRES_USER: askdocs
+#      POSTGRES_PASSWORD: changeme
+#    volumes:
+#      - postgres_data:/var/lib/postgresql/data
+#    restart: unless-stopped
+#
+#volumes:
+#  postgres_data:

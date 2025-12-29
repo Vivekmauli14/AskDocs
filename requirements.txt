@@ -1,5 +1,33 @@
-flask
-flask-cors
-requests
-beautifulsoup4
-gunicorn
+# Core Framework
+flask==3.1.2
+gunicorn==23.0.0
+flask-cors==6.0.1
+
+# Web Scraping
+requests==2.32.5
+beautifulsoup4==4.14.2
+selenium==4.27.1
+lxml==5.3.0
+
+# Document Processing
+PyPDF2==3.0.1
+pdfplumber==0.11.4
+python-docx==1.1.2
+markdown==3.7
+
+# Vector Database & Embeddings
+chromadb==0.5.23
+sentence-transformers==3.3.1
+langchain==0.3.13
+langchain-community==0.3.13
+
+# Database
+sqlalchemy==2.0.36
+
+# Security & Rate Limiting
+flask-limiter==3.10.0
+validators==0.34.0
+
+# Utilities
+python-dotenv==1.0.1
+redis==5.2.1
