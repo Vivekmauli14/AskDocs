@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat with Documentation</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Use Inter font */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for chat */
+        #chat-window::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chat-window::-webkit-scrollbar-thumb {
+            background-color: #9ca3af;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+    <div class="bg-white w-full max-w-2xl h-[80vh] flex flex-col shadow-2xl rounded-lg overflow-hidden">
+        
+        <!-- Header -->
+        <header class="bg-gray-800 text-white p-4 shadow-md z-10">
+            <h1 class="text-2xl font-bold text-center">Chat with Your Docs</h1>
+        </header>
+
+        <!-- Scraper Section -->
+        <div class="p-4 border-b border-gray-200">
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input type="text" id="url-input" placeholder="Enter documentation URL to scrape..." class="flex-grow p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button id="scrape-button" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 transition duration-200">
+                    Scrape Site
+                </button>
+            </div>
+            <p id="scrape-status" class="text-sm text-gray-500 mt-2 h-5"></p>
+        </div>
+        
+        <!-- Chat Window -->
+        <main id="chat-window" class="flex-grow p-4 overflow-y-auto space-y-4">
+            <!-- Initial Bot Message -->
+            <div class="flex justify-start">
+                <div class="bg-gray-200 text-gray-800 p-3 rounded-lg max-w-xs shadow">
+                    <p>Hello! Please scrape a documentation website using the bar above to get started.</p>
+                </div>
+            </div>
+            <!-- Chat messages will be appended here -->
+        </main>
+        
+        <!-- Input Area -->
+        <footer class="p-4 border-t border-gray-200">
+            <div class="flex gap-2">
+                <input type="text" id="chat-input" placeholder="Ask a question about the docs..." class="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" disabled>
+                <button id="send-button" class="bg-blue-600 text-white p-3 rounded-lg font-semibold hover:bg-blue-700 transition duration-200" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                    </svg>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // --- Element References ---
+        const urlInput = document.getElementById('url-input');
+        const scrapeButton = document.getElementById('scrape-button');
+        const scrapeStatus = document.getElementById('scrape-status');
+        
+        const chatWindow = document.getElementById('chat-window');
+        const chatInput = document.getElementById('chat-input');
+        const sendButton = document.getElementById('send-button');
+
+        // --- API Base URL ---
+        const API_URL = 'http://127.0.0.1:5000';
+
+        // --- State ---
+        let isScraped = false;
+        let isWaiting = false; // To prevent multiple messages at once
+
+        // --- Functions ---
+        
+        /**
+         * Appends a message to the chat window
+         * @param {string} message - The text content of the message
+         * @param {'user' | 'bot'} sender - Who sent the message
+         */
+        function addMessage(message, sender) {
+            const messageElement = document.createElement('div');
+            const innerElement = document.createElement('div');
+            innerElement.classList.add('p-3', 'rounded-lg', 'max-w-md', 'shadow');
+            innerElement.textContent = message;
+
+            if (sender === 'user') {
+                messageElement.classList.add('flex', 'justify-end');
+                innerElement.classList.add('bg-blue-600', 'text-white');
+            } else {
+                messageElement.classList.add('flex', 'justify-start');
+                innerElement.classList.add('bg-gray-200', 'text-gray-800');
+            }
+            
+            messageElement.appendChild(innerElement);
+            chatWindow.appendChild(messageElement);
+            chatWindow.scrollTop = chatWindow.scrollHeight; // Auto-scroll to bottom
+        }
+
+        /**
+         * Shows a loading indicator for the bot
+         */
+        function showLoading() {
+            const loadingElement = document.createElement('div');
+            loadingElement.id = 'loading-indicator';
+            loadingElement.classList.add('flex', 'justify-start');
+            loadingElement.innerHTML = `
+                <div class="bg-gray-200 text-gray-800 p-3 rounded-lg max-w-xs shadow">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-2 h-2 bg-gray-500 rounded-full animate-bounce" style="animation-delay: -0.3s;"></div>
+                        <div class="w-2 h-2 bg-gray-500 rounded-full animate-bounce" style="animation-delay: -0.15s;"></div>
+                        <div class="w-2 h-2 bg-gray-500 rounded-full animate-bounce"></div>
+                    </div>
+                </div>
+            `;
+            chatWindow.appendChild(loadingElement);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        /**
+         * Removes the loading indicator
+         */
+        function hideLoading() {
+            const loadingElement = document.getElementById('loading-indicator');
+            if (loadingElement) {
+                loadingElement.remove();
+            }
+        }
+
+        /**
+         * Enables or disables the chat input
+         */
+        function setChatEnabled(enabled) {
+            chatInput.disabled = !enabled;
+            sendButton.disabled = !enabled;
+            if (enabled) {
+                chatInput.placeholder = 'Ask a question about the docs...';
+            } else {
+                chatInput.placeholder = 'Please scrape a site first.';
+            }
+        }
+
+        /**
+         * Handles the scrape button click
+         */
+        async function handleScrape() {
+            const url = urlInput.value.trim();
+            if (!url) {
+                scrapeStatus.textContent = 'Please enter a URL.';
+                scrapeStatus.classList.add('text-red-500');
+                return;
+            }
+
+            scrapeStatus.textContent = 'Scraping... This may take a moment.';
+            scrapeStatus.classList.remove('text-red-500', 'text-green-500');
+            scrapeButton.disabled = true;
+            isWaiting = true;
+
+            try {
+                const response = await fetch(`${API_URL}/scrape`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url: url }),
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to scrape.');
+                }
+
+                scrapeStatus.textContent = data.message;
+                scrapeStatus.classList.add('text-green-500');
+                isScraped = true;
+                setChatEnabled(true);
+                addMessage('Great! I\'ve read the documentation. Feel free to ask me any questions.', 'bot');
+                chatInput.focus();
+
+            } catch (error) {
+                console.error('Scrape error:', error);
+                scrapeStatus.textContent = `Error: ${error.message}`;
+                scrapeStatus.classList.add('text-red-500');
+                isScraped = false;
+                setChatEnabled(false);
+            } finally {
+                scrapeButton.disabled = false;
+                isWaiting = false;
+            }
+        }
+
+        /**
+         * Handles sending a chat message
+         */
+        async function handleSendChat() {
+            const query = chatInput.value.trim();
+            if (!query || !isScraped || isWaiting) {
+                return;
+            }
+
+            addMessage(query, 'user');
+            chatInput.value = '';
+            isWaiting = true;
+            setChatEnabled(false); // Disable input while bot is "thinking"
+            showLoading();
+
+            try {
+                const response = await fetch(`${API_URL}/chat`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ query: query }),
+                });
+
+                const data = await response.json();
+                hideLoading();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to get response.');
+                }
+
+                addMessage(data.answer, 'bot');
+
+            } catch (error) {
+                console.error('Chat error:', error);
+                hideLoading();
+                addMessage(`Sorry, I ran into an error: ${error.message}`, 'bot');
+            } finally {
+                isWaiting = false;
+                setChatEnabled(true); // Re-enable input
+                chatInput.focus();
+            }
+        }
+
+        // --- Event Listeners ---
+        scrapeButton.addEventListener('click', handleScrape);
+        sendButton.addEventListener('click', handleSendChat);
+        
+        // Allow sending with 'Enter' key
+        chatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                handleSendChat();
+            }
+        });
+        
+        // Also allow scraping with 'Enter' key
+        urlInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                handleScrape();
+            }
+        });
+
+    </script>
+</body>
+</html>
